@@ -58,6 +58,9 @@ order: 700
     <div>
         <label><input type="checkbox" id="showSpins"> Show spin states</label>
     </div>
+    <div>
+        <label><input type="checkbox" id="pushFlux" checked> Push flux</label>
+    </div>
 
     <!-- <div id="stats" style="font-family:monospace; white-space:pre;"></div> -->
   </div>
@@ -65,13 +68,15 @@ order: 700
 
 <p style="max-width:600px">
 Three coupled toric codes with Hamiltonian
-$$H = -\sum_{c \in \{r,g,b\}} \sum_{v} A_v^c - \sum_{c \in \{r,g,b\}} \sum_{f} B_f^c - \sum_e (Z_e^r Z_e^g + Z_e^g Z_e^b + Z_e^b Z_e^r)$$
-where $A_v^c = \prod_{e \ni v} X_e^c$ and $B_f^c = \prod_{e \in f} Z_e^c$.
+$$H = - \sum_{c \in \{r,g,b\}} \sum_{f} B_f^c - \sum_e (Z_e^r Z_e^g + Z_e^g Z_e^b + Z_e^b Z_e^r)$$
+where $B_f^c = \prod_{e \in f} Z_e^c$. The second term condensed $m_1m_2$, $m_2m_3$, and $m_1m_3$ 
+pairs, so that individual $e$ anyons are confined, but $e_1e_2e_3$ composites are deconfined. 
 </p>
 
 <p style="max-width:600px">
 There are two types of dynamics. The first is a sliding dynamics where anyons of 
-each color are pushed in their respective directions. The second is a decoding dynamics that 
+each color are pushed in their respective directions. If the push flux checkbox is checked, the 
+fluxes are also pushed. The second is a decoding dynamics that 
 corresponds to zero temperature dynamics of the Hamiltonian.
 </p>
 

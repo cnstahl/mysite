@@ -16,6 +16,7 @@ let sep_y = SepY_start;
 let push_acc = 0;      // fractional pushes carried between updates
 let running = true;    // pause / resume toggle
 let show_spins = false;
+let push_flux = true;   // whether flux_slide runs alongside anyon_slide
 
 // --- initialize UI elements ---
 document.getElementById("Lslider").value = L_start;
@@ -179,7 +180,7 @@ function noise() {
 // A vertices instead pick randomly between the two edges 60 degrees to either side.
 //   B(x,y) edges: up (x,y,0), down-right (x,y+1,1), down-left (x-1,y+1,2)
 //   A(x,y) edges: down (x,y,0), up-left (x,y,1), up-right (x,y,2)
-function slide_step() {
+function anyon_slide() {
   const x = Math.floor(Math.random() * L);
   const y = Math.floor(Math.random() * L);
   const coin = Math.random() < 0.5;
@@ -196,25 +197,56 @@ function slide_step() {
   }
 }
 
+// moves flux in the sliding direction but does not change the anyon configuration
+// choose a random face. If the face has red flux on both trailing edges (the two facing
+// away from red's sliding direction), then flip all the red bits. Similar for green and blue.
+// Edges go clockwise around the face starting from the left:
+//   0 left, 1 top-left, 2 top-right, 3 right, 4 bottom-right, 5 bottom-left
+// so red (up) trails on 4,5, green (down-left) on 2,3, blue (down-right) on 0,1.
+function flux_slide() {
+  const x = Math.floor(Math.random() * L);
+  const y = Math.floor(Math.random() * L);
+  const edges = [index_from_coords(x, y, 0), index_from_coords(x, y, 2),
+                 index_from_coords(x+1, y, 1), index_from_coords(x+1, y, 0),
+                 index_from_coords(x, y+1, 2), index_from_coords(x, y+1, 1)];
+  // red first
+  if ((get_flux(spins[edges[4]]) & 1) && (get_flux(spins[edges[5]]) & 1)) {
+    for (const i of edges) spins[i] ^= 1;
+  }
+  // green next
+  if ((get_flux(spins[edges[2]]) & 2) && (get_flux(spins[edges[3]]) & 2)) {
+    for (const i of edges) spins[i] ^= 2;
+  }
+  // blue last
+  if ((get_flux(spins[edges[0]]) & 4) && (get_flux(spins[edges[1]]) & 4)) {
+    for (const i of edges) spins[i] ^= 4;
+  }
+}
+
 function slide() {
-  for (let n = 0; n < 3 * L * L; n++) {
-    slide_step();
+  for (let n = 0; n < L * L; n++) {
+    anyon_slide();
+    anyon_slide();
+    anyon_slide();
+    if (push_flux) flux_slide();
   }
 }
 
 // Time unit is one sweep = 2L^2 decode updates. A given anyon's vertex is picked by a
-// slide_step with probability 1/(2L^2), and moves on average 3/4 of a bond length along its
-// sliding direction (1 from B, 1/2 from A). So 4/3 slide_steps per decode update gives
+// anyon_slide with probability 1/(2L^2), and moves on average 3/4 of a bond length along its
+// sliding direction (1 from B, 1/2 from A). So 4/3 anyon_slides per decode update gives
 // velocity 1 bond length per sweep.
 function step() {
+  const velocity_multiplier = 4 / 3;
   const updates = Math.floor(speed * 2 * L * L);
   for (let n = 0; n < updates; n++) {
     edge_decode();
     face_decode();
     noise();
-    push_acc += velocity * 4 / 3;
+    push_acc += velocity * velocity_multiplier;
     while (push_acc >= 1) {
-      slide_step();
+      anyon_slide();
+      if (push_flux) flux_slide();
       push_acc -= 1;
     }
   }
@@ -395,6 +427,10 @@ document.getElementById("e1e2").addEventListener("click", () => create_pair(3));
 document.getElementById("slideBtn").addEventListener("click", () => {
   slide();
   draw();
+});
+
+document.getElementById("pushFlux").addEventListener("change", e => {
+  push_flux = e.target.checked;
 });
 
 document.getElementById("showSpins").addEventListener("change", e => {
