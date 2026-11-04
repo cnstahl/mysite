@@ -1,0 +1,78 @@
+---
+layout: default
+title: "Sliding toric codes"
+blurb: "Sliding three toric codes past each other."
+visibility: hidden
+order: 700
+---
+
+<h2>Sliding Toric Codes</h2>
+
+<div class="sim-container">
+  <canvas id="lattice" width="400" height="346" style="border:1px solid #aaa;"></canvas>
+
+  <div class="controls">
+    <div>
+      <label>System size L = <span id="Lval">NULL</span></label>
+      <input type="range" id="Lslider" min="20" max="200" step="2">
+    </div>
+
+    <div style="display:flex; gap:0.5rem;">
+      <div style="flex:1;">
+        <label>Pair Δx = <span id="SepXval">NULL</span></label>
+        <input type="range" id="SepXslider" min="0" max="50" step="1">
+      </div>
+      <div style="flex:1;">
+        <label>Pair Δy = <span id="SepYval">NULL</span></label>
+        <input type="range" id="SepYslider" min="0" max="50" step="1">
+      </div>
+    </div>
+
+    <div>
+      <label>Error rate p = <span id="pval">NULLY</span></label>
+      <input type="range" id="pslider" min="0" max="0.02" step="0.001">
+    </div>
+
+    <div>
+      <label>Sliding velocity v = <span id="Vval">NULL</span></label>
+      <input type="range" id="Vslider" min="0" max="2" step="0.05">
+    </div>
+
+    <div>
+      <label>Simulation Speed = <span id="Speedval">NULL</span></label>
+      <input type="range" id="Speedslider" min="0.1" max="5" step="0.1">
+    </div>
+
+    <div>
+        <button id="toggleBtn">⏸️ Pause</button>
+        <button id="resetBtn">🔄 Reset</button>
+    </div>
+    <div>
+        <button id="e1e2e3">➕ Insert $e1e2e3$</button>
+        <button id="e1e2">➕ Insert $e1e2$</button>
+    </div>
+    <div>
+        <button id="slideBtn">↗️ Push</button>
+        <button id="decodeBtn">❄️ Decode</button>
+    </div>
+    <div>
+        <label><input type="checkbox" id="showSpins"> Show spin states</label>
+    </div>
+
+    <!-- <div id="stats" style="font-family:monospace; white-space:pre;"></div> -->
+  </div>
+</div>
+
+<p style="max-width:600px">
+Three coupled toric codes with Hamiltonian
+$$H = -\sum_{c \in \{r,g,b\}} \sum_{v} A_v^c - \sum_{c \in \{r,g,b\}} \sum_{f} B_f^c - \sum_e (Z_e^r Z_e^g + Z_e^g Z_e^b + Z_e^b Z_e^r)$$
+where $A_v^c = \prod_{e \ni v} X_e^c$ and $B_f^c = \prod_{e \in f} Z_e^c$.
+</p>
+
+<p style="max-width:600px">
+There are two types of dynamics. The first is a sliding dynamics where anyons of 
+each color are pushed in their respective directions. The second is a decoding dynamics that 
+corresponds to zero temperature dynamics of the Hamiltonian.
+</p>
+
+<script src="{{ '/assets/js/sliding_toric.js' | relative_url }}"></script>
