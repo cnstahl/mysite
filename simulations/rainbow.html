@@ -24,8 +24,8 @@ order: 20
     </div>
 
     <div>
-      <label>Alignment p = <span id="pval">NULLY</span></label>
-      <input type="range" id="pslider" min="0" max="2" step="0.01">
+      <label>Attraction J = <span id="pval">NULLY</span></label>
+      <input type="range" id="pslider" min="-2" max="4" step="0.01">
     </div>
 
     <div>
@@ -47,6 +47,10 @@ order: 20
 Edges represent spins, with colored lines representing the nontrivial states.
 Each Monte Carlo step flips all four edges around a random plaquette,  
 accepted with the Glauber probability 1/(1+exp(ΔE/T)).  
+</p>
+
+<p style="max-width:600px"></p>
+One particulatly interesting case seems to be $h=1$, $J=2$.
 </p>
 
 <script src="{{ '/assets/js/rainbow.js' | relative_url }}"></script>

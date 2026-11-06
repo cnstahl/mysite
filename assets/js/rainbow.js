@@ -1,7 +1,7 @@
 // --- constants ---
 const L_start = 50;
-const h_start = 0;
-const p_start = 0;
+const h_start = 1;
+const p_start = 2;
 const Speed_start = 1.0;
 
 // --- mutable variables ---
@@ -73,8 +73,13 @@ function initTable() {
     for (let b = 0; b <= m; b++) {
       for (let c = 0; c <= m; c++) {
         for (let d = 0; d <= m; d++) {
-          if (a==0 && c==0 && b>0 && d>0 && b!=d) face_table[a][b][c][d] = 1;
-          if (b==0 && d==0 && a>0 && c>0 && a!=c) face_table[a][b][c][d] = 1;
+          // // at least one 0 and at least two distinct nontrivial colors
+          const s = [a, b, c, d];
+          const nontrivial = new Set(s.filter(v => v > 0));
+          // if (s.includes(0) && nontrivial.size >= 2) face_table[a][b][c][d] = 1;
+          if (nontrivial.size >= 2) face_table[a][b][c][d] = 1;
+          // if (a==0 && c==0 && b>0 && d>0 && b!=d) face_table[a][b][c][d] = 1;
+          // if (b==0 && d==0 && a>0 && c>0 && a!=c) face_table[a][b][c][d] = 1;
           if (a==0 && c==0 && b==d && b>0) vertex_table[a][b][c][d] = 1;
           if (b==0 && d==0 && a==c && a>0) vertex_table[a][b][c][d] = 1;
         }
