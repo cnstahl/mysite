@@ -1,0 +1,88 @@
+---
+layout: default
+title: "Directional Ising"
+blurb: "Heat bath dynamics interpolating between a selfish north-east Ising energy and the true Ising Hamiltonian."
+visibility: hidden
+order: 131
+---
+
+<script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+<h2>Directional Ising</h2>
+
+<div class="sim-container">
+  <canvas id="lattice" width="400" height="400" style="border:1px solid #aaa;"></canvas>
+
+  <div class="controls">
+    <div>
+      <label>System size L = <span id="Lval">NULL</span></label>
+      <input type="range" id="Lslider" min="50" max="300" step="2">
+    </div>
+
+    <div>
+      <label>Temperature T = <span id="Tval">NULL</span></label>
+      <input type="range" id="Tslider" min="0" max="4" step="0.1">
+    </div>
+
+    <div>
+      <label>Error rate p = <span id="Pval">NULL</span></label>
+      <input type="range" id="Pslider" min="0" max="0.1" step="0.001">
+    </div>
+
+    <div>
+      <label>Coupling J = <span id="Jval">NULL</span></label>
+      <input type="range" id="Jslider" min="0" max="2" step="0.05">
+    </div>
+
+    <div>
+      <label>Reciprocity R = <span id="Rval">NULL</span></label>
+      <input type="range" id="Rslider" min="-5" max="1" step="0.001">
+    </div>
+
+    <div>
+      <label>Field h = <span id="Hval">NULL</span></label>
+      <input type="range" id="Hslider" min="-.2" max=".2" step="0.001">
+    </div>
+
+    <div>
+      <label>Speed = <span id="Speedval">NULL</span></label>
+      <input type="range" id="Speedslider" min="0.1" max="5" step="0.1">
+    </div>
+
+    <div>
+        <button id="toggleBtn">⏸️ Pause</button>
+        <button id="circleBtn">Flip Circle</button>
+        <button id="randomBtn">Randomize</button>
+        <button id="allUpBtn">All Up</button>
+        <button id="allDownBtn">All Down</button>
+    </div>
+  </div>
+</div>
+
+<p style="max-width:600px">
+Each square is a spin (black = up, white = down), updated by asynchronous heat bath
+dynamics. Associated with each site \(i\) is an energy term built from only its north
+and east neighbors,
+\[ E_i = -J \left( s_N + s_E \right) s_i - h\, s_i, \]
+and the global Hamiltonian is \( H = \sum_i E_i \), the ordinary nearest-neighbor Ising model
+(each bond counted once).
+<br><br>
+At \(R = 0\) each spin is <strong>selfish</strong>: it heat baths against \(E_i\) alone,
+ignoring the fact that it also appears in the terms centered on its neighbors. That
+asymmetry — spin \(i\) caring about \(j\) more than \(j\) cares about \(i\) — is what makes
+the dynamics nonreciprocal, and there is no Hamiltonian it relaxes to.
+<br><br>
+Spin \(s_i\) actually appears in three terms of \(H\): its own, plus the terms centered on
+the sites to its south and west, which see it as their north and east neighbor respectively.
+The Reciprocity slider restores those two at strength \(R\),
+\[ E_i^{\text{upd}} = E_i + R \left[ E_{S(i)} + E_{W(i)} \right], \]
+so at \(R = 1\) the update is exact heat bath dynamics for the Ising model and it equilibrates.
+Negative \(R\) overshoots past the selfish point into <strong>anti-reciprocity</strong>: rather than
+merely ignoring its effect on its neighbors, each spin counts that effect with the wrong
+sign, and at \(R = -1\) it works against their terms exactly as hard as it works for its own.
+<br><br>
+Try <em>Flip Circle</em> at low \(T\): near \(R = 1\) the droplet relaxes in place, while
+near \(R = 0\) it drifts and shears along the anisotropy of the rule.
+</p>
+
+<script src="{{ '/assets/js/directional_ising.js' | relative_url }}"></script>

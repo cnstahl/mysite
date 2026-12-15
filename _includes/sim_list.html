@@ -1,10 +1,19 @@
 {%- comment -%}
 Lists simulation pages whose front matter has visibility: {{ include.visibility }}.
 Each sim page in simulations/ sets title, blurb, visibility and order.
+Pass separators=true to draw a thin grey line between hundreds of order (0-99, 100-199, ...).
 {%- endcomment -%}
 {%- assign sims = site.pages | where: "visibility", include.visibility | sort: "order" -%}
+{%- assign prev_group = nil -%}
 <ul>
   {%- for sim in sims %}
+  {%- assign group = sim.order | divided_by: 100 -%}
+  {%- if include.separators and prev_group != nil and group != prev_group %}
+</ul>
+<hr style="border: 0; border-top: 1px solid #ccc; margin: 0.6em 0;">
+<ul>
+  {%- endif %}
+  {%- assign prev_group = group %}
   <li>
     <a href="{{ sim.url | relative_url }}"> <strong> {{ sim.title }} </strong> </a> {{ sim.blurb }}
   </li>

@@ -118,19 +118,22 @@ function insertMembrane() {
 function draw() {
   ctx.clearRect(0, 0, W, H);
   ctx.strokeStyle = "#000";
+  
   for (let y = 0; y < L; y++) {
     for (let x = 0; x < L; x++) {
       // top horizontal edge
-      ctx.lineWidth = getSpin(x, y, 0, 1) ? 3 : 1;
-      ctx.strokeStyle = colors[getSpin(x, y, 0, 1)];
+      k = getSpin(x, y, 0, 1);
+      ctx.lineWidth = k < 1 ? 1 : (L < 32 ? 100/L : 3);
+      ctx.strokeStyle = colors[k];
       ctx.beginPath();
       ctx.moveTo(x * dx, y * dy);
       ctx.lineTo((x - 1) * dx, y * dy);
       ctx.stroke();
 
       // left vertical edge
-      ctx.lineWidth = getSpin(x, y, 0, 0) ? 3 : 1;
-      ctx.strokeStyle = colors[getSpin(x, y, 0, 0)];
+      k = getSpin(x, y, 0, 0);
+      ctx.lineWidth = k < 1 ? 1 : (L < 32 ? 100/L : 3);
+      ctx.strokeStyle = colors[k];
       ctx.beginPath();
       ctx.moveTo(x * dx, y * dy);
       ctx.lineTo(x * dx, (y - 1) * dy);

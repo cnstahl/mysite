@@ -16,4 +16,4 @@ This first set are the base simulations that are easy to modify.
 And these are the works in progress
 
 
-{% include sim_list.html visibility="hidden" %}
+{% include sim_list.html visibility="hidden" separators=true %}

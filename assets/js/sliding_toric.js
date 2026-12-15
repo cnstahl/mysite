@@ -255,7 +255,7 @@ function step() {
 // draws a bond in the color of the bit that disagrees with the other two, or thin background if all agree
 function draw_bond(x1, y1, x2, y2, mask) {
   const k = odd_bit[mask];
-  ctx.lineWidth = k < 0 ? 1 : 3;
+  ctx.lineWidth = k < 0 ? 1 : (L < 32 ? 5 : 3);
   ctx.strokeStyle = k < 0 ? bg_color : colors[k];
   ctx.beginPath();
   ctx.moveTo(x1, y1);

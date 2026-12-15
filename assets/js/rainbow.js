@@ -1,7 +1,7 @@
 // --- constants ---
 const L_start = 50;
-const h_start = 1;
-const p_start = 2;
+const h_start = 0;
+const p_start = 0;
 const Speed_start = 1.0;
 
 // --- mutable variables ---
@@ -30,10 +30,12 @@ const canvas = document.getElementById("lattice");
 const ctx = canvas.getContext("2d");
 const W = canvas.width, H = canvas.height;
 
-let horiz, vert, dx, dy, face_table, vertex_table;
+let dx, dy; // pixel size of each lattice cell
+let spins; // array of spins, length 2*L*L, first L*L are horizontal edges, second L*L are vertical edges
+           // spin states are 0, 1, 2, 4, to allow for bit tricks
 
-// color array [black, red, green, blue]
-const colors = ["#000000", "#a8003b", "#417865", "#0379ee"];
+// color array [black, red, green, pink (error), blue]
+const colors = ["#000000", "#a8003b", "#417865", "#f379ee", "#0379ee"];
 
 function initLattice() {
   spins = Array(2*L*L).fill(0);
@@ -52,40 +54,6 @@ function get_spin(x, y, dir) {
 
 function set_spin(x, y, dir, value) {
   spins[index_from_coords(x, y, dir)] = value;
-}
-
-function initTable() {
-  face_table = Array.from({ length: m+1 }, () =>
-    Array.from({ length: m+1 }, () =>
-      Array.from({ length: m+1 }, () =>
-        Array(m+1).fill(0)
-      )
-    )
-  );
-  vertex_table = Array.from({ length: m+1 }, () =>
-    Array.from({ length: m+1 }, () =>
-      Array.from({ length: m+1 }, () =>
-        Array(m+1).fill(0)
-      )
-    )
-  );
-  for (let a = 0; a <= m; a++) {
-    for (let b = 0; b <= m; b++) {
-      for (let c = 0; c <= m; c++) {
-        for (let d = 0; d <= m; d++) {
-          // // at least one 0 and at least two distinct nontrivial colors
-          const s = [a, b, c, d];
-          const nontrivial = new Set(s.filter(v => v > 0));
-          // if (s.includes(0) && nontrivial.size >= 2) face_table[a][b][c][d] = 1;
-          if (nontrivial.size >= 2) face_table[a][b][c][d] = 1;
-          // if (a==0 && c==0 && b>0 && d>0 && b!=d) face_table[a][b][c][d] = 1;
-          // if (b==0 && d==0 && a>0 && c>0 && a!=c) face_table[a][b][c][d] = 1;
-          if (a==0 && c==0 && b==d && b>0) vertex_table[a][b][c][d] = 1;
-          if (b==0 && d==0 && a==c && a>0) vertex_table[a][b][c][d] = 1;
-        }
-      }
-    }
-  }
 }
 
 function draw() {
@@ -112,40 +80,15 @@ function draw() {
   }
 }
 
-// function totalEnergy() {
-//   let E = 0;
-//   for (let y = 0; y < L; y++)
-//     for (let x = 0; x < L; x++) E += get_spin(x, y, 0) + get_spin(x, y, 1);
-//   const totalEdges = 2 * L * L;
-//   return E / totalEdges;
-// }
+// OR of the four spins on plaquette (x, y), i.e. the set of colors present
+function face_mask(x, y) {
+  return get_spin(x, y, 0) | get_spin(x+1, y, 1) | get_spin(x, y+1, 0) | get_spin(x, y, 1);
+}
 
-// function is_flippable(x, y) {
-//   let i = 0;
-//   let nontrivial_spins = 0;
-
-//   a = get_spin(x, y, 0);
-//   b = get_spin((x + 1) % L, y, 0);
-//   c = get_spin(x, y, 1);
-//   d = get_spin(x, (y + 1) % L, 1);
-
-//   for (const spin of [a, b, c, d]) {
-//     if (spin !== 0) {
-//       nontrivial_spins += 1;
-//       if (i === 0) i = spin;
-//       else if (spin !== i) return false;  // different nontrivial spins
-//     }
-//   }
-//   return true;
-// }
-
-//function takes four spins at a plaquette and returns 1 if form an aligned state, 0 otherwise
+// 1 if plaquette (x, y) has more than one nontrivial color, 0 otherwise
 function face_lookup(x, y) {
-  let spin_a = get_spin(x, y, 0);
-  let spin_b = get_spin(x+1, y, 1);
-  let spin_c = get_spin(x, y+1, 0);
-  let spin_d = get_spin(x, y, 1);
-  return face_table[spin_a][spin_b][spin_c][spin_d];  
+  const mask = face_mask(x, y);
+  return (mask & (mask - 1)) !== 0 ? 1 : 0;
 }
 
 function total_alignment() {
@@ -158,47 +101,34 @@ function total_alignment() {
   return total;
 }
 
-function vertex_lookup(x, y) {
-  let spin_a = get_spin(x, y, 0);
-  let spin_b = get_spin(x, y, 1);
-  let spin_c = get_spin(x-1, y, 0);
-  let spin_d = get_spin(x, y-1, 1);
-  return vertex_table[spin_a][spin_b][spin_c][spin_d];
-}
-
 function glauber_four() {
   const x = Math.floor(Math.random() * L);
   const y = Math.floor(Math.random() * L);
-  let i = 0;
-  let nontrivial_spins = 0;
 
   let old_a = get_spin(x, y, 0);
   let old_b = get_spin(x+1, y, 1);
   let old_c = get_spin(x, y+1, 0);
   let old_d = get_spin(x, y, 1);
 
-  for (const spin of [old_a, old_b, old_c, old_d]) {
-    if (spin !== 0) {
-      nontrivial_spins += 1;
-      if (i === 0) i = spin;
-      else if (spin !== i) return;  // different nontrivial spins
-    }
-  }
+  let mask = old_a | old_b | old_c | old_d; // get all the nontrivial colors
+  if (mask & (mask - 1)) return;   // two different colors present
+  // now mask is either 0 (all spins trivial) or the one spin value
 
-  // if all spins match, then set to random color
+  // if all spins match, then set to a uniformly random state in {0, 1, 2, 4, ...}
+  // (includes e.g. all red -> all blue directly, needed for detailed balance)
   if (old_a == old_b && old_b == old_c && old_c == old_d) {
-    i = old_a + ((old_a + Math.floor(Math.random() * (m+1))) % (m+1));  // i might be out of range but we set to i-spins, not i
+    const r = Math.floor(Math.random() * (m+1));
+    const target = r === 0 ? 0 : 1 << (r-1);
+    mask = old_a ^ target;  // so that new = mask ^ old_a = target
   }
 
   let tot_h_before = (old_a > 0) + (old_b > 0) + (old_c > 0) + (old_d > 0);
-  let tot_p_before = 0;
-  tot_p_before += face_lookup(x, y-1) + face_lookup(x-1, y) + face_lookup(x+1, y) + face_lookup(x, y+1);
-  // tot_p_before += vertex_lookup(x, y) + vertex_lookup(x+1, y) + vertex_lookup(x, y+1) + vertex_lookup(x+1, y+1);
+  let tot_p_before = face_lookup(x, y-1) + face_lookup(x-1, y) + face_lookup(x+1, y) + face_lookup(x, y+1);
 
-  let new_a = i-old_a;
-  let new_b = i-old_b;
-  let new_c = i-old_c;
-  let new_d = i-old_d;
+  let new_a = mask ^ old_a;
+  let new_b = mask ^ old_b;
+  let new_c = mask ^ old_c;
+  let new_d = mask ^ old_d;
 
   // tentatively flip the spins
   set_spin(x, y, 0, new_a);
@@ -209,7 +139,6 @@ function glauber_four() {
   let tot_h_after = (new_a > 0) + (new_b > 0) + (new_c > 0) + (new_d > 0);
   let tot_p_after = 0;
   tot_p_after += face_lookup(x, y-1) + face_lookup(x-1, y) + face_lookup(x+1, y) + face_lookup(x, y+1);
-  // tot_p_after += vertex_lookup(x, y) + vertex_lookup(x+1, y) + vertex_lookup(x, y+1) + vertex_lookup(x+1, y+1);
 
   let dE = h * (tot_h_after - tot_h_before) + p * (tot_p_before - tot_p_after);
   // console.log("(" + String(old_a) + String(old_b) + String(old_c) + String(old_d) + ") -> (" + String(new_a) + String(new_b) + String(new_c) + String(new_d) + ")" , x, y, dE, 1.0/(1.0+Math.exp(dE)))
@@ -282,7 +211,7 @@ document.getElementById("insertLine").addEventListener("click", () => {
   initLattice();
   // insert a random horizontal line of spins
   const y = Math.floor(Math.random() * L);
-  const spin_value = Math.floor(Math.random() * m) + 1;
+  const spin_value = 1 << Math.floor(Math.random() * m);  // one of 1, 2, 4, ...
   for (let x = 0; x < L; x++) {
     set_spin(x, y, 0, spin_value);
   }
@@ -291,6 +220,5 @@ document.getElementById("insertLine").addEventListener("click", () => {
 
 // Initialize
 initLattice();
-initTable();
 draw();
 loop();
