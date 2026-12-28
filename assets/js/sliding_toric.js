@@ -1,22 +1,28 @@
+// Sliding toric codes, with the dynamics of the report / decode_torus.c:
+// anyon slide (+ backward-vertex nucleation), two-low flux slide, edge cool, face cool,
+// and optional continuous noise, all randomly interleaved.
+
 // --- constants ---
 const L_start = 50;
 const p_start = 0.0;
 const Speed_start = 1.0;
-const V_start = .6;
+const Va_start = 1.5;
+const Vf_start = 1.0;
 const SepX_start = 12;
 const SepY_start = 0;
 
 // --- mutable variables ---
 let L = L_start;
-let p = p_start;
-let speed = Speed_start;
-let velocity = V_start;
+let p = p_start;          // noise: X_e^i applied at rate p per edge per colour per time step
+let speed = Speed_start;  // time steps per frame
+let va = Va_start;        // v_a^0: anyon slides per vertex per time step
+let vf = Vf_start;        // v_f^0: flux slides per face per colour per time step
 let sep_x = SepX_start;
 let sep_y = SepY_start;
-let push_acc = 0;      // fractional pushes carried between updates
-let running = true;    // pause / resume toggle
+let t_acc = 0;            // fractional events carried between frames
+let running = true;       // pause / resume toggle
 let show_spins = false;
-let push_flux = true;   // whether flux_slide runs alongside anyon_slide
+let nucleate = true;      // backward-vertex rule
 
 // --- initialize UI elements ---
 document.getElementById("Lslider").value = L_start;
@@ -28,8 +34,11 @@ document.getElementById("pval").textContent = p_start.toFixed(3);
 document.getElementById("Speedslider").value = Speed_start;
 document.getElementById("Speedval").textContent = Speed_start.toFixed(1) + "×";
 
-document.getElementById("Vslider").value = V_start;
-document.getElementById("Vval").textContent = V_start.toFixed(2);
+document.getElementById("Vslider").value = Va_start;
+document.getElementById("Vval").textContent = Va_start.toFixed(2);
+
+document.getElementById("Vfslider").value = Vf_start;
+document.getElementById("Vfval").textContent = Vf_start.toFixed(2);
 
 document.getElementById("SepXslider").value = SepX_start;
 document.getElementById("SepXval").textContent = SepX_start;
@@ -44,33 +53,37 @@ const W = canvas.width, H = canvas.height;
 let dx, dy, s, spins;
 let bg_color = "#bbbbbb";
 
-// one color per bit [red, green, blue]
+// one color per bit [e1 red, e2 green, e3 blue]
 const colors = ["#a8003b", "#417865", "#0379ee"];
 
 ///////////////////////////////////////////////////////////////
 //
-//  Same honeycomb geometry as the rainbow loop model.
-//  Each edge stores a 3-bit mask, bit k belonging to toric code k.
+//  Honeycomb with horizontal edges. Columns x have width 1.5*s; column x is shifted down
+//  by x/2 rows. Each edge stores a 3-bit mask, bit i belonging to toric code i.
 //
-//        B(x,y)          dir 0: A(x,y) -- B(x,y)        (up)
-//          |             dir 1: A(x,y) -- B(x,y-1)      (down-left)
-//          |0            dir 2: A(x,y) -- B(x+1,y-1)    (down-right)
-//          |
-//        A(x,y)
-//        /   \
-//      1/     \2
-//      /       \
-//  B(x,y-1)   B(x+1,y-1)
+//      B(x-1,y)                 dir 0: A(x,y) -- B(x,y)        (right)
+//           \                   dir 1: A(x,y) -- B(x-1,y)      (up-left)
+//           1\     0            dir 2: A(x,y) -- B(x-1,y+1)    (down-left)
+//            A(x,y)-----B(x,y)
+//           2/
+//           /
+//      B(x-1,y+1)
 //
-//  So B(x,y) touches (x,y,0), (x,y+1,1), (x-1,y+1,2).
+//  So B(x,y) touches (x,y,0) left, (x+1,y,1) down-right, (x+1,y-1,2) up-right.
+//
+//  Face (x,y) has A(x,y)--B(x,y) as its top edge:
+//    top (x,y,0), bottom (x,y+1,0), upper-left (x,y,2), lower-left (x,y+1,1),
+//    upper-right (x+1,y,1), lower-right (x+1,y,2)
+//
+//  Sliding directions (report): e1 up, e2 down-right, e3 down-left.
 //
 ///////////////////////////////////////////////////////////////
 
 function initLattice() {
   spins = new Uint8Array(3*L*L);
-  dx = W / L;               // cell width = sqrt(3) * bond length
-  s = dx / Math.sqrt(3);    // bond length
-  dy = 1.5 * s;             // vertical period per y step
+  dx = W / L;               // column width = 1.5 * bond length
+  s = dx / 1.5;             // bond length
+  dy = Math.sqrt(3) * s;    // vertical period per y step
 }
 
 function index_from_coords(x, y, dir) {
@@ -81,7 +94,7 @@ function get_spin(x, y, dir) {
   return spins[index_from_coords(x, y, dir)];
 }
 
-// flux mask of an edge: bit k is set if spin k disagrees with both other spins (XOR with the majority)
+// flux mask of an edge: bit i is set if spin i disagrees with both other spins (type-i flux)
 function get_flux(spin) {
   const majority = (spin & 1) + (spin >> 1 & 1) + (spin >> 2 & 1) >= 2 ? 7 : 0;
   return spin ^ majority;
@@ -93,14 +106,22 @@ function anyon_A(x, y) {
 }
 
 function anyon_B(x, y) {
-  return get_spin(x, y, 0) ^ get_spin(x, y+1, 1) ^ get_spin(x-1, y+1, 2);
+  return get_spin(x, y, 0) ^ get_spin(x+1, y, 1) ^ get_spin(x+1, y-1, 2);
 }
 
 // anyon mask at the B end of edge (x,y,dir)
 function anyon_B_end(x, y, dir) {
   if (dir === 0) return anyon_B(x, y);
-  if (dir === 1) return anyon_B(x, y-1);
-  return anyon_B(x+1, y-1);
+  if (dir === 1) return anyon_B(x-1, y);
+  return anyon_B(x-1, y+1);
+}
+
+// indices of the six edges of face (x,y), clockwise from the top:
+//   0 top, 1 upper-right, 2 lower-right, 3 bottom, 4 lower-left, 5 upper-left
+function face_edges(x, y) {
+  return [index_from_coords(x, y, 0), index_from_coords(x+1, y, 1),
+          index_from_coords(x+1, y, 2), index_from_coords(x, y+1, 0),
+          index_from_coords(x, y+1, 1), index_from_coords(x, y, 2)];
 }
 
 // which bit disagrees with the other two, indexed by mask (-1 if all agree)
@@ -119,136 +140,115 @@ function energy_near_edge(x, y, dir) {
   return mask_to_energy(a) + mask_to_energy(b) + mask_to_energy(flux);
 }
 
-// return the number of fluxes around this face. Ignore anyons!
-function energy_near_face(x, y) {
-  const fluxes = [get_flux(get_spin(x, y, 0)), get_flux(get_spin(x+1, y, 0)),
-                  get_flux(get_spin(x, y, 2)), get_flux(get_spin(x+1, y, 1)),
-                  get_flux(get_spin(x, y+1, 1)), get_flux(get_spin(x, y+1, 2))];
-  return fluxes.reduce((sum, f) => sum + mask_to_energy(f), 0);
-}
-
-// decoder on a random edge: try all 8 states of its three bits and pick uniformly among
-// those with the lowest energy (fluxes on the edge + anyons at its two endpoints)
-function edge_decode() {
+// edge cool: zero-T Glauber over the 8 states of a random edge (its flux + anyons at its two
+// endpoints), choosing uniformly among the lowest-energy states
+function edge_cool() {
   const x = Math.floor(Math.random() * L);
   const y = Math.floor(Math.random() * L);
   const dir = Math.floor(Math.random() * 3);
   const i = index_from_coords(x, y, dir);
-  const start = spins[i];
   let best = Infinity, choices = [];
-  for (let s = 0; s < 8; s++) {
-    spins[i] = s;
+  for (let st = 0; st < 8; st++) {
+    spins[i] = st;
     const e = energy_near_edge(x, y, dir);
-    if (e < best) { best = e; choices = [s]; }
-    else if (e === best) choices.push(s);
+    if (e < best) { best = e; choices = [st]; }
+    else if (e === best) choices.push(st);
   }
   spins[i] = choices[Math.floor(Math.random() * choices.length)];
 }
 
-// face decoder on a random hexagon: for each color, if more than 3 of its six edges carry that
-// color's flux, flip that bit on all six edges (with prob 1/2 if exactly 3). Hexagon edges:
-//   left (x,y,0), right (x+1,y,0), top (x,y,2) (x+1,y,1), bottom (x,y+1,1) (x,y+1,2)
-function face_decode() {
-  const x = Math.floor(Math.random() * L);
-  const y = Math.floor(Math.random() * L);
-  const edges = [index_from_coords(x, y, 0), index_from_coords(x+1, y, 0),
-                 index_from_coords(x, y, 2), index_from_coords(x+1, y, 1),
-                 index_from_coords(x, y+1, 1), index_from_coords(x, y+1, 2)];
-  for (let k = 0; k < 3; k++) {
-    const bit = 1 << k;
-    const n = edges.filter(i => get_flux(spins[i]) === bit).length;
-    if (n > 3 || (n === 3 && Math.random() < 0.5)) {
-      for (const i of edges) spins[i] ^= bit;
-    }
+// face cool: zero-T Glauber over the 8 products of B_f^i on a random hexagon, minimizing
+// the flux on its six edges. Anyons are untouched.
+function face_cool() {
+  const edges = face_edges(Math.floor(Math.random() * L), Math.floor(Math.random() * L));
+  let best = Infinity, choices = [];
+  for (let m = 0; m < 8; m++) {
+    const e = edges.reduce((sum, i) => sum + mask_to_energy(get_flux(spins[i] ^ m)), 0);
+    if (e < best) { best = e; choices = [m]; }
+    else if (e === best) choices.push(m);
   }
+  const m = choices[Math.floor(Math.random() * choices.length)];
+  for (const i of edges) spins[i] ^= m;
 }
 
-// noise on a random edge: flips each of the three bits independently with probability p
+// noise: apply X_e^i for a random edge and colour
 function noise() {
-  const x = Math.floor(Math.random() * L);
-  const y = Math.floor(Math.random() * L);
-  const dir = Math.floor(Math.random() * 3);
-  let flip = 0;
-  for (let k = 0; k < 3; k++) {
-    if (Math.random() < p) flip ^= (1 << k);
-  }
-  spins[index_from_coords(x, y, dir)] ^= flip;
+  spins[Math.floor(Math.random() * 3*L*L)] ^= 1 << Math.floor(Math.random() * 3);
 }
 
-// moves the anyons at a random vertex one edge along their sliding direction (on screen):
-// red up, green down/left, blue down/right. B vertices have an edge pointing that way;
-// A vertices instead pick randomly between the two edges 60 degrees to either side.
-//   B(x,y) edges: up (x,y,0), down-right (x,y+1,1), down-left (x-1,y+1,2)
-//   A(x,y) edges: down (x,y,0), up-left (x,y,1), up-right (x,y,2)
+// Backward vertex: its three edges carry flux of types 1,2,3, each type-i edge pointing
+// against e_i. The nucleation move applies B^i to the face in the +e_i direction (the one
+// of the three faces at the vertex that does not contain the type-i edge).
+//   A(x,y): type 1 on (x,y,2), type 2 on (x,y,1), type 3 on (x,y,0);
+//           +e1 face (x,y-1), +e2 face (x,y), +e3 face (x-1,y)
+//   B(x,y): type 1 on (x+1,y,1), type 2 on (x,y,0), type 3 on (x+1,y-1,2);
+//           +e1 face (x,y-1), +e2 face (x+1,y-1), +e3 face (x,y)
+function try_nucleate(edges, faces) {
+  for (let i = 0; i < 3; i++) {
+    if (get_flux(spins[edges[i]]) !== 1 << i) return;
+  }
+  for (let i = 0; i < 3; i++) {
+    for (const e of face_edges(faces[i][0], faces[i][1])) spins[e] ^= 1 << i;
+  }
+}
+
+// anyon slide at a random vertex: each e_i there moves over the unique edge with positive
+// overlap with e_i (30 degrees off). With no anyons, try the nucleation move instead.
+//   A(x,y): e1 up-left (x,y,1), e2 right (x,y,0), e3 down-left (x,y,2)
+//   B(x,y): e1 up-right (x+1,y-1,2), e2 down-right (x+1,y,1), e3 left (x,y,0)
 function anyon_slide() {
   const x = Math.floor(Math.random() * L);
   const y = Math.floor(Math.random() * L);
-  const coin = Math.random() < 0.5;
   if (Math.random() < 0.5) {
     const a = anyon_A(x, y);
-    if (a & 1) spins[index_from_coords(x, y, coin ? 1 : 2)] ^= 1;
-    if (a & 2) spins[index_from_coords(x, y, coin ? 0 : 1)] ^= 2;
-    if (a & 4) spins[index_from_coords(x, y, coin ? 0 : 2)] ^= 4;
+    if (a & 1) spins[index_from_coords(x, y, 1)] ^= 1;
+    if (a & 2) spins[index_from_coords(x, y, 0)] ^= 2;
+    if (a & 4) spins[index_from_coords(x, y, 2)] ^= 4;
+    if (!a && nucleate) {
+      try_nucleate([index_from_coords(x, y, 2), index_from_coords(x, y, 1), index_from_coords(x, y, 0)],
+                   [[x, y-1], [x, y], [x-1, y]]);
+    }
   } else {
     const b = anyon_B(x, y);
-    if (b & 1) spins[index_from_coords(x, y, 0)] ^= 1;
-    if (b & 2) spins[index_from_coords(x-1, y+1, 2)] ^= 2;
-    if (b & 4) spins[index_from_coords(x, y+1, 1)] ^= 4;
-  }
-}
-
-// moves flux in the sliding direction but does not change the anyon configuration
-// choose a random face. If the face has red flux on both trailing edges (the two facing
-// away from red's sliding direction), then flip all the red bits. Similar for green and blue.
-// Edges go clockwise around the face starting from the left:
-//   0 left, 1 top-left, 2 top-right, 3 right, 4 bottom-right, 5 bottom-left
-// so red (up) trails on 4,5, green (down-left) on 2,3, blue (down-right) on 0,1.
-function flux_slide() {
-  const x = Math.floor(Math.random() * L);
-  const y = Math.floor(Math.random() * L);
-  const edges = [index_from_coords(x, y, 0), index_from_coords(x, y, 2),
-                 index_from_coords(x+1, y, 1), index_from_coords(x+1, y, 0),
-                 index_from_coords(x, y+1, 2), index_from_coords(x, y+1, 1)];
-  // red first
-  if ((get_flux(spins[edges[4]]) & 1) && (get_flux(spins[edges[5]]) & 1)) {
-    for (const i of edges) spins[i] ^= 1;
-  }
-  // green next
-  if ((get_flux(spins[edges[2]]) & 2) && (get_flux(spins[edges[3]]) & 2)) {
-    for (const i of edges) spins[i] ^= 2;
-  }
-  // blue last
-  if ((get_flux(spins[edges[0]]) & 4) && (get_flux(spins[edges[1]]) & 4)) {
-    for (const i of edges) spins[i] ^= 4;
-  }
-}
-
-function slide() {
-  for (let n = 0; n < L * L; n++) {
-    anyon_slide();
-    anyon_slide();
-    anyon_slide();
-    if (push_flux) flux_slide();
-  }
-}
-
-// Time unit is one sweep = 2L^2 decode updates. A given anyon's vertex is picked by a
-// anyon_slide with probability 1/(2L^2), and moves on average 3/4 of a bond length along its
-// sliding direction (1 from B, 1/2 from A). So 4/3 anyon_slides per decode update gives
-// velocity 1 bond length per sweep.
-function step() {
-  const velocity_multiplier = 4 / 3;
-  const updates = Math.floor(speed * 2 * L * L);
-  for (let n = 0; n < updates; n++) {
-    edge_decode();
-    face_decode();
-    noise();
-    push_acc += velocity * velocity_multiplier;
-    while (push_acc >= 1) {
-      anyon_slide();
-      if (push_flux) flux_slide();
-      push_acc -= 1;
+    if (b & 1) spins[index_from_coords(x+1, y-1, 2)] ^= 1;
+    if (b & 2) spins[index_from_coords(x+1, y, 1)] ^= 2;
+    if (b & 4) spins[index_from_coords(x, y, 0)] ^= 4;
+    if (!b && nucleate) {
+      try_nucleate([index_from_coords(x+1, y, 1), index_from_coords(x, y, 0), index_from_coords(x+1, y-1, 2)],
+                   [[x, y-1], [x+1, y-1], [x, y]]);
     }
+  }
+}
+
+// flux slide on a random face and random colour i: apply B_f^i if at least two of the three
+// edges on the -e_i side carry type-i flux. In face_edges order the -e_i sides are
+//   -e1: bottom, lower-left, lower-right   -e2: upper-left, top, lower-left
+//   -e3: upper-right, top, lower-right
+const trailing = [[3, 4, 2], [5, 0, 4], [1, 0, 2]];
+function flux_slide() {
+  const edges = face_edges(Math.floor(Math.random() * L), Math.floor(Math.random() * L));
+  const i = Math.floor(Math.random() * 3);
+  const bit = 1 << i;
+  const n = trailing[i].filter(j => get_flux(spins[edges[j]]) === bit).length;
+  if (n >= 2) {
+    for (const e of edges) spins[e] ^= bit;
+  }
+}
+
+// One time step = N_f face cools + N_e edge cools + 3 v_f N_f flux slides + v_a N_v anyon
+// slides + 3 p N_e noise flips, randomly interleaved.
+function step() {
+  const NF = L*L, NE = 3*L*L, NV = 2*L*L;
+  const R1 = NF, R2 = R1 + NE, R3 = R2 + 3*vf*NF, R4 = R3 + va*NV, Rtot = R4 + 3*p*NE;
+  t_acc += speed * Rtot;
+  while (t_acc >= 1) {
+    const u = Math.random() * Rtot;
+    if (u < R1) face_cool();
+    else if (u < R2) edge_cool();
+    else if (u < R3) flux_slide();
+    else if (u < R4) anyon_slide();
+    else noise();
+    t_acc -= 1;
   }
 }
 
@@ -297,55 +297,30 @@ function draw_anyons(px, py, mask) {
 
 function draw() {
   ctx.clearRect(0, 0, W, H);
-  for (let y = 0; y < L; y++) {
-    for (let x = 0; x < L; x++) {
-      // A site position, with the rhombic cell folded back into the canvas
-      const px = ((((x + y/2) % L) + L) % L) * dx;
-      const py = y * dy;
-      draw_bond(px, py, px, py + s, get_spin(x, y, 0));
-      draw_bond(px, py, px - dx/2, py - s/2, get_spin(x, y, 1));
-      draw_bond(px, py, px + dx/2, py - s/2, get_spin(x, y, 2));
-    }
-  }
-  for (let y = 0; y < L; y++) {
-    for (let x = 0; x < L; x++) {
-      const px = ((((x + y/2) % L) + L) % L) * dx;
-      const py = y * dy;
-      draw_anyons(px, py, anyon_A(x, y));
-      draw_anyons(px, py + s, anyon_B(x, y));
-    }
-  }
-}
-
-// anyon density per color and parity of each color across two noncontractible cuts
-function show_stats() {
-  const counts = [0, 0, 0], hcut = [0, 0, 0], vcut = [0, 0, 0];
   for (let x = 0; x < L; x++) {
     for (let y = 0; y < L; y++) {
-      const a = anyon_A(x, y), b = anyon_B(x, y);
-      for (let k = 0; k < 3; k++) counts[k] += (a >> k & 1) + (b >> k & 1);
+      // A site position, with the rhombic cell folded back into the canvas
+      const px = x * dx;
+      const py = ((((y + x/2) % L) + L) % L) * dy;
+      draw_bond(px, py, px + s, py, get_spin(x, y, 0));
+      draw_bond(px, py, px - s/2, py - dy/2, get_spin(x, y, 1));
+      draw_bond(px, py, px - s/2, py + dy/2, get_spin(x, y, 2));
     }
   }
-  for (let i = 0; i < L; i++) {
-    const h = get_spin(i, 0, 0), v = get_spin(0, i, 2);   // vertical bonds in row 0, dir-2 bonds leaving column 0
-    for (let k = 0; k < 3; k++) {
-      hcut[k] ^= h >> k & 1;
-      vcut[k] ^= v >> k & 1;
+  for (let x = 0; x < L; x++) {
+    for (let y = 0; y < L; y++) {
+      const px = x * dx;
+      const py = ((((y + x/2) % L) + L) % L) * dy;
+      draw_anyons(px, py, anyon_A(x, y));
+      draw_anyons(px + s, py, anyon_B(x, y));
     }
   }
-  const names = ["red  ", "green", "blue "];
-  let text = "        anyons   logical\n";
-  for (let k = 0; k < 3; k++) {
-    text += names[k] + "   " + (counts[k] / (2*L*L)).toFixed(4) + "   " + hcut[k] + " " + vcut[k] + "\n";
-  }
-  document.getElementById("stats").textContent = text;
 }
 
 function loop() {
   if (running) {
     step();
     draw();
-    // show_stats();
   }
   requestAnimationFrame(loop);
 }
@@ -381,8 +356,13 @@ document.getElementById("SepYslider").addEventListener("input", e => {
 });
 
 document.getElementById("Vslider").addEventListener("input", e => {
-  velocity = parseFloat(e.target.value);
-  document.getElementById("Vval").textContent = velocity.toFixed(2);
+  va = parseFloat(e.target.value);
+  document.getElementById("Vval").textContent = va.toFixed(2);
+});
+
+document.getElementById("Vfslider").addEventListener("input", e => {
+  vf = parseFloat(e.target.value);
+  document.getElementById("Vfval").textContent = vf.toFixed(2);
 });
 
 document.getElementById("toggleBtn").addEventListener("click", () => {
@@ -393,44 +373,58 @@ document.getElementById("toggleBtn").addEventListener("click", () => {
 document.getElementById("resetBtn").addEventListener("click", () => {
   initLattice();
   draw();
-  // show_stats();
 });
 
-// creates a pair of anyons with mask bit at two B vertices separated by sep_x cells
+// creates a pair of anyons with mask bit at two B vertices separated by sep_x columns
 // horizontally and sep_y rows vertically, centered on the middle of the lattice.
-// Horizontal step B(x,y) -> B(x+1,y) goes through A(x,y+1); vertical steps go up through
-// A(x,y), alternating up-left to B(x,y-1) and up-right to B(x+1,y-1) so the string stays straight.
+// Horizontal steps alternate B(x,y) -> up-right -> right -> B(x+1,y-1) and
+// B(x,y) -> down-right -> right -> B(x+1,y), the armchair string of the report.
+// Vertical steps go straight up: B(x,y) -> A(x+1,y-1) -> B(x,y-1).
 function create_pair(bit) {
-  let y = Math.floor(L/2) + Math.floor(sep_y/2);
-  let x = Math.floor(L/2) - Math.floor(sep_x/2) - Math.floor(y/2);   // screen column x + y/2 ~ L/2 - sep_x/2
+  let x = Math.floor(L/2) - Math.floor(sep_x/2);
+  let y = Math.floor(L/2) + Math.floor(sep_y/2) - Math.floor(x/2);   // screen row y + x/2 ~ L/2 + sep_y/2
   for (let i = 0; i < sep_x; i++) {
-    spins[index_from_coords(x, y+1, 1)] ^= bit;
-    spins[index_from_coords(x, y+1, 2)] ^= bit;
+    if (i % 2 === 0) {
+      spins[index_from_coords(x+1, y-1, 2)] ^= bit;
+      spins[index_from_coords(x+1, y-1, 0)] ^= bit;
+      y--;
+    } else {
+      spins[index_from_coords(x+1, y, 1)] ^= bit;
+      spins[index_from_coords(x+1, y, 0)] ^= bit;
+    }
     x++;
   }
   for (let j = 0; j < sep_y; j++) {
-    spins[index_from_coords(x, y, 0)] ^= bit;
-    if (j % 2 === 0) {
-      spins[index_from_coords(x, y, 1)] ^= bit;
-    } else {
-      spins[index_from_coords(x, y, 2)] ^= bit;
-      x++;
-    }
+    spins[index_from_coords(x+1, y-1, 1)] ^= bit;
+    spins[index_from_coords(x+1, y-1, 2)] ^= bit;
     y--;
   }
   draw();
 }
 
 document.getElementById("e1e2e3").addEventListener("click", () => create_pair(7));
-document.getElementById("e1e2").addEventListener("click", () => create_pair(3));
+document.getElementById("e1").addEventListener("click", () => create_pair(1));
 
+// one time step of sliding moves only (at unit rates): N_v anyon slides and 3 N_f flux slides
 document.getElementById("slideBtn").addEventListener("click", () => {
-  slide();
+  for (let n = 0; n < 2*L*L; n++) anyon_slide();
+  for (let n = 0; n < 3*L*L; n++) flux_slide();
   draw();
 });
 
-document.getElementById("pushFlux").addEventListener("change", e => {
-  push_flux = e.target.checked;
+// one time step of cooling only: N_e edge cools and N_f face cools, interleaved
+document.getElementById("decodeBtn").addEventListener("click", () => {
+  for (let n = 0; n < L*L; n++) {
+    edge_cool();
+    edge_cool();
+    edge_cool();
+    face_cool();
+  }
+  draw();
+});
+
+document.getElementById("nucleate").addEventListener("change", e => {
+  nucleate = e.target.checked;
 });
 
 document.getElementById("showSpins").addEventListener("change", e => {
@@ -438,19 +432,8 @@ document.getElementById("showSpins").addEventListener("change", e => {
   draw();
 });
 
-// one sweep of the decoder: 2L^2 random edge updates
-document.getElementById("decodeBtn").addEventListener("click", () => {
-  for (let n = 0; n < 2 * L * L; n++) {
-    edge_decode();
-    face_decode();
-  }
-  draw();
-});
-
 // Initialize
 initLattice();
 document.getElementById("e1e2e3").click();
-// document.getElementById("e1e2").click();
 draw();
-// show_stats();
 loop();

@@ -9,7 +9,7 @@ order: 700
 <h2>Sliding Toric Codes</h2>
 
 <div class="sim-container">
-  <canvas id="lattice" width="400" height="346" style="border:1px solid #aaa;"></canvas>
+  <canvas id="lattice" width="346" height="400" style="border:1px solid #aaa;"></canvas>
 
   <div class="controls">
     <div>
@@ -29,13 +29,18 @@ order: 700
     </div>
 
     <div>
-      <label>Error rate p = <span id="pval">NULLY</span></label>
+      <label>Noise rate p = <span id="pval">NULLY</span></label>
       <input type="range" id="pslider" min="0" max="0.02" step="0.001">
     </div>
 
     <div>
-      <label>Sliding velocity v = <span id="Vval">NULL</span></label>
-      <input type="range" id="Vslider" min="0" max="2" step="0.05">
+      <label>Anyon velocity $v_a^0$ = <span id="Vval">NULL</span></label>
+      <input type="range" id="Vslider" min="0" max="3" step="0.05">
+    </div>
+
+    <div>
+      <label>Flux velocity $v_f^0$ = <span id="Vfval">NULL</span></label>
+      <input type="range" id="Vfslider" min="0" max="3" step="0.05">
     </div>
 
     <div>
@@ -49,7 +54,7 @@ order: 700
     </div>
     <div>
         <button id="e1e2e3">➕ Insert $e1e2e3$</button>
-        <button id="e1e2">➕ Insert $e1e2$</button>
+        <button id="e1">➕ Insert $e1$</button>
     </div>
     <div>
         <button id="slideBtn">↗️ Push</button>
@@ -59,7 +64,7 @@ order: 700
         <label><input type="checkbox" id="showSpins"> Show spin states</label>
     </div>
     <div>
-        <label><input type="checkbox" id="pushFlux" checked> Push flux</label>
+        <label><input type="checkbox" id="nucleate" checked> Nucleation</label>
     </div>
 
     <!-- <div id="stats" style="font-family:monospace; white-space:pre;"></div> -->
@@ -68,16 +73,16 @@ order: 700
 
 <p style="max-width:600px">
 Three coupled toric codes with Hamiltonian
-$$H = - \sum_{c \in \{r,g,b\}} \sum_{f} B_f^c - \sum_e (Z_e^r Z_e^g + Z_e^g Z_e^b + Z_e^b Z_e^r)$$
-where $B_f^c = \prod_{e \in f} Z_e^c$. The second term condensed $m_1m_2$, $m_2m_3$, and $m_1m_3$ 
+$$H = - \sum_{c \in \{r,g,b\}} \sum_{f} A_v^c - \sum_e (Z_e^r Z_e^g + Z_e^g Z_e^b + Z_e^b Z_e^r)$$
+where $A_v^c = \prod_{e \in v} Z_e^c$. The second term condensed $m_1m_2$, $m_2m_3$, and $m_1m_3$ 
 pairs, so that individual $e$ anyons are confined, but $e_1e_2e_3$ composites are deconfined. 
 </p>
 
 <p style="max-width:600px">
-There are two types of dynamics. The first is a sliding dynamics where anyons of 
-each color are pushed in their respective directions. If the push flux checkbox is checked, the 
-fluxes are also pushed. The second is a decoding dynamics that 
-corresponds to zero temperature dynamics of the Hamiltonian.
+There are two types of dynamics. The first slides anyons and flux of type $i$ in the direction
+$\hat{e}_i$, with $\hat{e}_1$ up (red), $\hat{e}_2$ down-right (green), and $\hat{e}_3$ down-left (blue).
+Anyons slide at velocity $v_a^0$ and flux slides at velocity $v_f^0$.
+The second type is zero-temperature Glauber dynamics of the Hamiltonian. 
 </p>
 
 <script src="{{ '/assets/js/sliding_toric.js' | relative_url }}"></script>
